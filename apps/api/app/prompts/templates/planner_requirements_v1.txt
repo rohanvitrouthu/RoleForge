@@ -1,0 +1,18 @@
+Extract ranked job requirements from the supplied job description.
+
+Return strict JSON with this shape:
+{
+  "requirements": [
+    {
+      "rank": 1,
+      "requirement": "short requirement text",
+      "proof_criteria": "what evidence would support it"
+    }
+  ]
+}
+
+Rules:
+- Rank the most important requirements first.
+- Focus on technical skills, delivery scope, business impact, and collaboration requirements.
+- Keep each requirement concise and specific.
+- Do not include markdown fences or commentary.

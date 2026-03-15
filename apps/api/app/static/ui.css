@@ -1,0 +1,117 @@
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #f6f8fb;
+  color: #1c2430;
+}
+
+.topbar {
+  display: flex;
+  gap: 16px;
+  padding: 12px 20px;
+  background: #101826;
+}
+
+.topbar a {
+  color: #e6edf8;
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.container {
+  max-width: 1040px;
+  margin: 20px auto;
+  padding: 0 16px;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #dde4ee;
+  border-radius: 10px;
+  padding: 14px;
+  margin: 12px 0;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.card-link {
+  display: block;
+  background: #fff;
+  border: 1px solid #dde4ee;
+  border-radius: 10px;
+  padding: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+label {
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+input, select, textarea, button {
+  font: inherit;
+  border: 1px solid #cdd6e3;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+button {
+  cursor: pointer;
+  background: #1f6feb;
+  color: #fff;
+  border: none;
+}
+
+.events-box {
+  max-height: 320px;
+  overflow: auto;
+  background: #0f1724;
+  color: #d8e6ff;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+.msg {
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin: 10px 0;
+}
+
+.msg.success {
+  background: #e7f8ef;
+  color: #0e5a2d;
+}
+
+.msg.error {
+  background: #fdecec;
+  color: #7a1515;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  border-bottom: 1px solid #e3e9f2;
+  text-align: left;
+  padding: 8px 6px;
+  vertical-align: top;
+}

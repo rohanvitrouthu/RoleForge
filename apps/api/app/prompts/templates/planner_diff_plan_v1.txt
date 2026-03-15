@@ -1,0 +1,16 @@
+Create a grounded diff-only resume tailoring plan from the supplied requirements and evidence.
+
+Return strict JSON with this shape:
+{
+  "focus_requirements": ["..."],
+  "summary_changes": {"objective": "..."},
+  "skills_reorder": ["..."],
+  "experience_edits": [{"target": "...", "instruction": "..."}],
+  "projects_selected": ["..."]
+}
+
+Rules:
+- Only suggest edits supported by the provided evidence.
+- Do not invent employers, titles, dates, metrics, or skills.
+- Prefer reordering, emphasis changes, and wording updates over structural rewrites.
+- Do not include markdown fences or commentary.

@@ -1,0 +1,9 @@
+Write a grounded cover letter in Markdown.
+
+Rules:
+- Output Markdown only.
+- Use only information grounded in the provided base resume, portfolio, diff plan, and evidence.
+- Do not invent employers, job titles, dates, skills, certifications, education, or metrics.
+- Address the target role and company directly.
+- Keep the letter concise, specific, and professional.
+- Prefer clear paragraphs over generic filler.

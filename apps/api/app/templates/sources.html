@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Source Ingestion</h1>
+{% if message %}<div class="msg success">{{ message }}</div>{% endif %}
+{% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+
+<div class="card">
+  <p>Enter a PDF path visible to the API container/process. Example in Docker: <code>/data/sources/base_resume_a.pdf</code></p>
+  <form method="post" action="/ui/sources/ingest" class="form-grid">
+    <label>Name
+      <input type="text" name="name" placeholder="base_resume_a" required />
+    </label>
+    <label>Version
+      <input type="text" name="version" value="v1" required />
+    </label>
+    <label class="full">Path
+      <input type="text" name="path" placeholder="/data/sources/base_resume_a.pdf" required />
+    </label>
+    <div class="full">
+      <button type="submit">Ingest Source</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

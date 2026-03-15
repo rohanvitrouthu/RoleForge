@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+
+# Env
+.env
+.env.*
+
+# Artifacts
+artifacts/
+
+# Build
+coverage/
+dist/

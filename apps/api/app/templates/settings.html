@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Runtime Settings (Read-only)</h1>
+<div class="card">
+  <pre class="events-box">{{ settings_json }}</pre>
+  <p>Change values via environment variables and restart services.</p>
+</div>
+{% endblock %}

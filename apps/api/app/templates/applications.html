@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Applications</h1>
+{% if message %}<div class="msg success">{{ message }}</div>{% endif %}
+{% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+
+<form method="post" action="/ui/applications" class="card form-grid">
+  <label>Date Applied
+    <input type="date" name="date_applied" value="{{ today }}" required />
+  </label>
+  <label>Company
+    <input type="text" name="company" required />
+  </label>
+  <label>Role
+    <input type="text" name="role" required />
+  </label>
+  <label>Status
+    <select name="status">
+      <option value="draft">draft</option>
+      <option value="applied">applied</option>
+      <option value="interviewing">interviewing</option>
+      <option value="rejected">rejected</option>
+      <option value="offer">offer</option>
+      <option value="ghosted">ghosted</option>
+    </select>
+  </label>
+  <label>Base Resume
+    <select name="base_resume_used">
+      <option value="A">A</option>
+      <option value="B">B</option>
+    </select>
+  </label>
+  <label class="full">Notes
+    <textarea name="notes" rows="3"></textarea>
+  </label>
+  <div class="full"><button type="submit">Save Application</button></div>
+</form>
+
+<div class="card">
+  <h3>Saved Applications</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th><th>Company</th><th>Role</th><th>Status</th><th>Base</th><th>Update</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <td>{{ item.date_applied }}</td>
+        <td>{{ item.company }}</td>
+        <td>{{ item.role }}</td>
+        <td>{{ item.status.value }}</td>
+        <td>{{ item.base_resume_used.value }}</td>
+        <td>
+          <form method="post" action="/ui/applications/{{ item.id }}/status">
+            <select name="status">
+              <option value="draft">draft</option>
+              <option value="applied">applied</option>
+              <option value="interviewing">interviewing</option>
+              <option value="rejected">rejected</option>
+              <option value="offer">offer</option>
+              <option value="ghosted">ghosted</option>
+            </select>
+            <button type="submit">Update</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+# Base API dependencies (current implementation)
+-r apps/api/requirements.txt
+
+# Phase 3: pgvector + semantic retrieval
+pgvector==0.4.1
+redis==6.4.0
+
+# Embeddings/provider support (for semantic retrieval implementation)
+openai==1.107.2
+tiktoken==0.11.0
+
+# Optional worker queue (Phase 3)
+rq==2.6.0
+celery==5.5.3

@@ -1,0 +1,4 @@
+PLANNER_REQUIREMENTS_PROMPT_VERSION = "planner_requirements_v1"
+PLANNER_DIFF_PLAN_PROMPT_VERSION = "planner_diff_plan_v1"
+WRITER_RESUME_PROMPT_VERSION = "writer_resume_markdown_v1"
+WRITER_COVER_LETTER_PROMPT_VERSION = "writer_cover_letter_markdown_v1"

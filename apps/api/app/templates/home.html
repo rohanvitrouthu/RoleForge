@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Auto Job Apply UI</h1>
+<p>Use this FastAPI UI for daily operations without curl or Next.js.</p>
+<div class="card-grid">
+  <a class="card-link" href="/ui/tailor">
+    <h3>Create Tailoring Run</h3>
+    <p>Submit JD + base resume and track progress live.</p>
+  </a>
+  <a class="card-link" href="/ui/sources">
+    <h3>Ingest Source PDFs</h3>
+    <p>Register source documents from local/container paths.</p>
+  </a>
+  <a class="card-link" href="/ui/applications">
+    <h3>Applications Tracker</h3>
+    <p>Manage application records and status updates.</p>
+  </a>
+  <a class="card-link" href="/ui/settings">
+    <h3>Runtime Settings</h3>
+    <p>View active execution/retrieval/compile backend configuration.</p>
+  </a>
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ title or "Auto Job Apply" }}</title>
+    <link rel="stylesheet" href="/static/ui.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a href="/">Home</a>
+      <a href="/ui/tailor">Tailor</a>
+      <a href="/ui/sources">Sources</a>
+      <a href="/ui/applications">Applications</a>
+      <a href="/ui/settings">Settings</a>
+      <a href="/docs" target="_blank" rel="noreferrer">API Docs</a>
+    </header>
+    <main class="container">
+      {% block content %}{% endblock %}
+    </main>
+  </body>
+  </html>

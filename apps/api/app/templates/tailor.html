@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Create Tailoring Run</h1>
+<form method="post" action="/ui/tailor" class="card form-grid">
+  <label>Mode
+    <select name="mode">
+      <option value="resume_only">resume_only</option>
+      <option value="resume_cover_letter">resume_cover_letter</option>
+    </select>
+  </label>
+  <label>Base Resume
+    <select name="base_resume">
+      <option value="A">A</option>
+      <option value="B">B</option>
+    </select>
+  </label>
+  <label>Target Role
+    <input type="text" name="target_role" value="{{ default_role }}" required />
+  </label>
+  <label>Company
+    <input type="text" name="company" value="{{ default_company }}" required />
+  </label>
+  <label>Planner Backend
+    <input type="text" name="planner_backend" value="{{ default_planner_backend }}" />
+  </label>
+  <label>Planner Model
+    <input type="text" name="planner_model" value="{{ default_planner_model }}" />
+  </label>
+  <label>Writer Backend
+    <input type="text" name="writer_backend" value="{{ default_writer_backend }}" />
+  </label>
+  <label>Writer Model
+    <input type="text" name="writer_model" value="{{ default_writer_model }}" />
+  </label>
+  <label class="full">JD Text
+    <textarea name="jd_text" rows="10" required>{{ default_jd }}</textarea>
+  </label>
+  <div class="full">
+    <button type="submit">Start Run</button>
+  </div>
+</form>
+{% endblock %}

@@ -12,6 +12,8 @@ __pycache__/
 
 # Artifacts
 artifacts/
+automation-output/jobs/
+apps/api/data/
 
 # Build
 coverage/

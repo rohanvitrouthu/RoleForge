@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Job Review Inbox</h1>
+<p>Daily jobs come from `automation-output/jobs/<date>/jobs.json`. Review the roles, choose your resume, and queue tailored application packets.</p>
+
+{% if message %}<div class="msg success">{{ message }}</div>{% endif %}
+{% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+
+<div class="card toolbar">
+  <form method="get" action="/ui/jobs" class="toolbar-form">
+    <label>Inbox Date
+      <select name="inbox_date" onchange="this.form.submit()">
+        {% for date_value in available_dates %}
+        <option value="{{ date_value }}" {% if date_value == selected_date %}selected{% endif %}>{{ date_value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </form>
+  <div class="toolbar-meta">
+    <strong>{{ jobs | length }}</strong> job{% if jobs|length != 1 %}s{% endif %}
+    {% if jobs_source_path %}
+    <span>Source: {{ jobs_source_path }}</span>
+    {% endif %}
+  </div>
+</div>
+
+{% if submitted_runs %}
+<div class="card">
+  <h3>Queued Runs</h3>
+  <ul>
+    {% for item in submitted_runs %}
+    <li>
+      <a href="/ui/runs/{{ item.run_id }}">{{ item.company }} - {{ item.role }}</a>
+      (resume {{ item.base_resume }}, {% if item.cover_letter %}with cover letter{% else %}resume only{% endif %}{% if item.cached %}, cache hit{% endif %})
+      <a href="/ui/applications">tracker</a>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if not available_dates %}
+<div class="card">
+  <h3>No Job Inbox Yet</h3>
+  <p>Create `automation-output/jobs/<date>/jobs.json` from your Codex Automation and this review UI will load it automatically.</p>
+</div>
+{% elif not jobs %}
+<div class="card">
+  <h3>No Jobs For {{ selected_date }}</h3>
+  <p>The selected inbox exists but no valid job entries were found.</p>
+</div>
+{% else %}
+<form method="post" action="/ui/jobs/submit">
+  <input type="hidden" name="inbox_date" value="{{ selected_date }}" />
+  <div class="job-list">
+    {% for job in jobs %}
+    <article class="card job-card {% if not job.ready_for_generation %}job-card-muted{% endif %}">
+      <div class="job-header">
+        <label class="job-select">
+          <input type="checkbox" name="selected_job_ids" value="{{ job.id }}" {% if not job.ready_for_generation %}disabled{% endif %} />
+          <span>Generate</span>
+        </label>
+        <div>
+          <h3>{{ job.role }}</h3>
+          <p class="job-company">{{ job.company }}</p>
+        </div>
+        {% if job.ready_for_generation %}
+        <span class="badge">Ready</span>
+        {% else %}
+        <span class="badge badge-muted">Missing JD Text</span>
+        {% endif %}
+      </div>
+
+      <div class="job-meta">
+        {% if job.location %}<span>{{ job.location }}</span>{% endif %}
+        {% if job.posted_date %}<span>Posted {{ job.posted_date }}</span>{% endif %}
+        {% if job.source %}<span>{{ job.source }}</span>{% endif %}
+        {% if job.seniority %}<span>{{ job.seniority }}</span>{% endif %}
+      </div>
+
+      {% if job.fit_note %}
+      <p class="job-note">{{ job.fit_note }}</p>
+      {% endif %}
+
+      {% if job.url %}
+      <p><a href="{{ job.url }}" target="_blank" rel="noreferrer">Open posting</a></p>
+      {% endif %}
+
+      <div class="job-controls">
+        <label>Base Resume
+          <select name="base_resume_{{ job.id }}" {% if not job.ready_for_generation %}disabled{% endif %}>
+            <option value="A">Resume A</option>
+            <option value="B">Resume B</option>
+          </select>
+        </label>
+        <label class="job-checkbox">
+          <input type="checkbox" name="cover_letter_{{ job.id }}" {% if not job.ready_for_generation %}disabled{% endif %} />
+          <span>Include cover letter</span>
+        </label>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  <div class="card submit-row">
+    <button type="submit">Generate Selected Packets</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

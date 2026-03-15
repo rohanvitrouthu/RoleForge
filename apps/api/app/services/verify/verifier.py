@@ -105,7 +105,6 @@ def verify_grounding(
     violations: list[VerifierViolation] = []
 
     source_text = f"{base_resume_text}\n{portfolio_text}"
-    source_text_l = source_text.lower()
     draft_text_l = draft_text.lower()
 
     # Hard guard for explicit invention markers.

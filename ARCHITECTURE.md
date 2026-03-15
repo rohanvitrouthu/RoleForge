@@ -1,71 +1,92 @@
 # Architecture Roadmap
 
 ## 1) Purpose
-This document is the architectural source of truth for the project. It explains why each major tool was selected, how data and control flow through the system, and what constraints must remain stable as we scale beyond Phase 1.
+This document is the architectural source of truth for the current RoleForge workflow.
+The system is now optimized for a single-user, automation-assisted application process:
 
-Primary goals:
-- Tailor a locked base resume (`A` or `B`) to a target JD using a controlled pipeline.
-- Enforce strict no-invention grounding from source PDFs.
-- Generate deterministic artifacts (`.tex`, optional cover letter, `.pdf`, verifier reports, logs).
-- Track applications operationally in Postgres and expose via web UI.
-- Keep provider and storage abstraction boundaries stable for future extensions (Drive, worker queues, embedding retrieval).
+- Codex Automation discovers jobs on a schedule.
+- RoleForge presents those jobs in a review inbox.
+- The user chooses the base resume and whether a cover letter is needed.
+- A single LLM workflow tailors grounded documents and produces a combined application packet PDF.
+- SQLite stores operational records and the filesystem stores generated artifacts and automation inputs.
 
-## 2) Architectural Principles
-- Grounded generation first: writing is gated by evidence and verifier checks.
-- Deterministic run traceability: each run persists events, model config, artifacts, and outcomes.
-- Replaceable infrastructure: LLM providers, storage backends, retrieval methods are interfaces, not hardcoded implementations.
-- API-first boundaries: web and future desktop integrate via HTTP contracts.
-- Phase-safe extensibility: Phase 1 simple path works now; Phase 2+ capabilities are additive.
+## 2) Core Principles
+- Grounded generation first: tailored content must stay anchored to ingested source PDFs.
+- Human review stays explicit: automation can discover and rank jobs, but the user chooses which jobs to pursue.
+- Simple infrastructure wins: SQLite, filesystem storage, one app service, one LLM path.
+- Deterministic traceability: runs, events, artifacts, and application records remain inspectable after generation.
+- Low-friction local operation: the project should run on one machine without Redis, Postgres, or multi-provider orchestration.
 
-## 3) Why This Stack
+## 3) Current Stack
 
 ### FastAPI Server-Rendered UI (Jinja2)
-- Lightweight operator-facing UI without Node.js runtime/build steps.
-- Same Python runtime for API and UI simplifies deployment and debugging.
-- Direct integration with existing HTTP endpoints and SSE streams.
+- Keeps the operator workflow simple and inspectable.
+- Avoids frontend build complexity for a tool that is primarily review and operations oriented.
+- Supports the new `/ui/jobs` inbox, run detail pages, and application tracker in the same runtime.
 
 ### FastAPI + LangGraph
-- FastAPI gives fast, explicit REST + SSE endpoint development.
-- LangGraph maps directly to a controlled, auditable state-machine pipeline.
-- BackgroundTasks supports Phase 1 async runs without introducing queue complexity too early.
+- FastAPI handles HTTP routes, templated UI, and background task kickoff.
+- LangGraph still provides a clear state-machine pipeline for requirements extraction, evidence mapping, drafting, verification, rendering, and persistence.
 
-### Postgres
-- Reliable relational core for runs/events/artifacts/applications.
-- JSONB allows flexible payload storage for plans/evidence/reports.
-- Native path to pgvector in Phase 3 without system replacement.
+### SQLite
+- SQLite is now the default system of record for runs, events, artifacts metadata, source indexes, and applications.
+- This keeps local setup lightweight while preserving relational structure and auditability.
 
-### Local filesystem artifact storage
-- Immediate, low-friction artifact persistence for dev and initial production-like testing.
-- Predictable folder hierarchy for reproducibility and debugging.
-- Storage adapter boundary enables future Google Drive support.
+### Filesystem Storage
+- Source documents, automation inbox inputs, rendered outputs, logs, and packet PDFs live on disk.
+- The filesystem remains the contract boundary for automation output (`automation-output/`) and final artifacts (`artifacts/`).
 
-### Multi-LLM split (planner vs writer)
-- Planner model (cheap/open/local) handles orchestration-style reasoning and tool planning.
-- Writer model (larger) is reserved for final high-quality LaTeX text generation.
-- This controls cost and preserves quality where it matters.
+### Single LLM Workflow
+- One LLM configuration now drives both structured planning steps and final document drafting.
+- The app defaults to OpenAI with `gpt-5.4`, while `mock` remains available for smoke tests and offline verification.
 
 ## 4) High-Level System View
 
 ```mermaid
 flowchart LR
-  U["User (FastAPI UI)"] --> A["FastAPI API + UI"]
-  U -->|SSE subscribe| A
+  AUTO["Codex Automation"] --> INBOX["automation-output/jobs/<date>/jobs.json"]
+  USER["User"] --> UI["FastAPI UI (/ui/jobs, /ui/runs, /ui/applications)"]
+  UI --> DB[("SQLite")]
+  UI --> FS["Filesystem"]
 
-  A --> P["LangGraph Pipeline"]
-  P --> DB[("Postgres")]
-  P --> FS["Artifact Storage (LocalFileStorage)"]
-  P --> LLM1["Planner LLM Provider"]
-  P --> LLM2["Writer LLM Provider"]
-  P --> TEX["LaTeX Compiler Service"]
+  UI --> PIPE["LangGraph Pipeline"]
+  PIPE --> LLM["Single LLM Client"]
+  PIPE --> DB
+  PIPE --> FS
 
-  A --> DB
-  A --> FS
-
-  DB --> EVT["run_events stream"]
-  EVT --> A
+  DB --> EVT["run_events"]
+  EVT --> UI
 ```
 
-## 5) Pipeline Flow (Run Lifecycle)
+## 5) Primary User Workflow
+
+### Daily intake
+1. A Codex Automation reads `automation-output/config/job_search.md`.
+2. It searches approved job sources.
+3. It writes normalized daily output to:
+   - `automation-output/jobs/<YYYY-MM-DD>/jobs.json`
+   - `automation-output/jobs/<YYYY-MM-DD>/summary.md`
+
+### Review and selection
+1. The user opens `/ui/jobs`.
+2. RoleForge loads the latest available daily inbox.
+3. For each job, the user chooses:
+   - base resume `A` or `B`
+   - cover letter yes or no
+4. Submitting selections creates tailoring runs and upserts draft application records.
+
+### Generation
+1. The pipeline extracts requirements from the JD.
+2. It retrieves supporting evidence from the source resume and portfolio PDFs.
+3. It builds a grounded diff plan.
+4. It drafts the tailored resume and optional cover letter using the active writer prompts.
+5. It validates structure, verifies grounding, renders PDFs, and merges a final packet PDF.
+
+### Tracking
+1. RoleForge writes or updates a draft application record tied to the job and run.
+2. The tracker UI exposes posting links, run links, status updates, and deletion for stale postings.
+
+## 6) Pipeline Flow
 
 ```mermaid
 flowchart TD
@@ -74,67 +95,81 @@ flowchart TD
   R1 --> R2["retrieve_evidence_node"]
   R2 --> R3["map_evidence_node"]
   R3 --> R4["build_diff_plan_node"]
-  R4 --> R5["generate_latex_node"]
+  R4 --> R5["generate_markdown_node"]
   R5 --> V["verify_grounding_node"]
+  V --> M["validate_markdown_node"]
 
-  V -->|pass| C["compile_pdf_node"]
-  V -->|fail| NR["status = needs_review; skip compile"]
+  M -->|pass| C["compile_pdf_node"]
+  M -->|needs review| SKIP["skip compile"]
 
-  C --> PERS["persist_artifacts_node"]
-  NR --> PERS
-  PERS --> E["emit_events_node"]
-  E --> DONE["terminal status + SSE terminal event"]
+  C --> A["ats_check_node"]
+  SKIP --> P["persist_artifacts_node"]
+  A --> P
+  P --> E["emit_events_node"]
+  E --> DONE["terminal status"]
 ```
 
-## 6) Module Boundaries
-
-### `apps/api/app/api/routes`
-- HTTP contracts only.
-- Input validation, response shaping, async run kickoff, SSE stream transport.
-
-### `apps/api/app/services/pipeline`
-- Core orchestration state machine.
-- Emits deterministic `run_events` and controls run status transitions.
-
-### `apps/api/app/services/llm`
-- Provider abstraction boundary:
-  - `call_planner(messages, tools?) -> structured output`
-  - `call_writer(messages) -> latex text`
-- Token/cost metadata emitted to events.
-
-### `apps/api/app/services/retrieval`
-- Phase 1 keyword retrieval against `document_chunks`.
-- Phase 3 semantic retrieval plugs in here with pgvector.
-
-### `apps/api/app/services/verify`
-- Rule-based no-invention gate.
-- Must block finalization/compile for unsupported claims.
-
-### `apps/api/app/services/storage`
-- Artifact write abstraction.
-- `LocalFileStorage` now; `GoogleDriveStorage` later with same contract.
+## 7) Module Boundaries
 
 ### `apps/api/app/ui`
-- Operator experience: ingest sources, create runs, observe progress, inspect outputs, maintain applications table.
+- Operator-facing pages:
+  - `/ui/jobs` for review and generation
+  - `/ui/runs/<id>` for live traceability
+  - `/ui/applications` for tracking and deletion
+  - `/ui/sources` for source ingestion
 
-## 7) Data Architecture
-Core entities:
-- Source truth: `source_documents`, `document_chunks`.
-- Run execution: `runs`, `run_requirements`, `run_evidence`, `run_plan`, `run_events`, `run_artifacts`.
-- Ops tracking: `applications`.
+### `apps/api/app/api/routes`
+- Programmatic API boundaries for runs, applications, health, and sources.
 
-Design rationale:
-- Normalize execution stages for auditability.
-- Keep generated heavy text/artifacts in both DB metadata and filesystem URIs.
-- Preserve enough run context to reproduce or debug exact output.
+### `apps/api/app/services/jobs`
+- Parses automation output from the filesystem into normalized inbox entries.
+- Acts as the contract boundary between Codex Automation and the review UI.
 
-## 8) Grounding and Safety Contract
-Non-negotiable constraints:
-- No claims outside source PDFs.
-- Any changed experience bullet must map to evidence snippets.
-- No new employers/titles/dates/skills absent from allowed evidence set.
-- Verifier failure => `needs_review`; no PDF compile.
-- No file writes outside `ARTIFACTS_ROOT`.
+### `apps/api/app/services/pipeline`
+- Orchestrates the end-to-end tailoring pipeline.
+- Emits run events and persists run-stage data.
+
+### `apps/api/app/services/llm`
+- Provides one configured LLM client for both structured JSON generation and text drafting.
+- Keeps prompt versioning explicit even though the provider path is now simplified.
+
+### `apps/api/app/services/compiler`
+- Renders Markdown to PDF.
+- Merges resume and cover letter PDFs into one `application_packet.pdf`.
+
+### `apps/api/app/services/verify`
+- Enforces no-invention and ATS-oriented checks before finalization.
+
+## 8) Data Architecture
+
+### SQLite tables
+- `source_documents`
+- `document_chunks`
+- `runs`
+- `run_requirements`
+- `run_evidence`
+- `run_plan`
+- `run_artifacts`
+- `run_events`
+- `applications`
+
+### `applications` model
+Each application record stores:
+- `date_applied`
+- `company`
+- `role`
+- `status`
+- `base_resume_used`
+- `run_id`
+- `notes`
+- `links` JSON for metadata such as `job_url`, source, inbox date, and posted date
+- timestamps
+
+### Filesystem contracts
+- `automation-output/config/job_search.md`
+- `automation-output/jobs/<YYYY-MM-DD>/jobs.json`
+- `automation-output/jobs/<YYYY-MM-DD>/summary.md`
+- `artifacts/runs/...` for generated outputs and logs
 
 ## 9) Artifact Layout Contract
 
@@ -146,30 +181,33 @@ ARTIFACTS_ROOT/
       jd.txt
       metadata.json
     outputs/
-      resume.tex
-      cover_letter.tex (mode-dependent)
-      resume.pdf (if verifier passes + compile succeeds)
+      resume.md
+      cover_letter.md (mode-dependent)
+      resume.pdf
+      cover_letter.pdf (mode-dependent)
+      application_packet.pdf
       verifier_report.json
       evidence_map.json
+      diff_report.json
+      ats_report.json
+      llm_effective_config.json
     logs/
       events.jsonl
       compile.log
 ```
 
-## 10) Observability Contract
-Minimum required in every run:
-- Structured run events for each graph node completion/failure.
-- Request IDs at API layer.
-- Stored model backend/model/token/cost metadata for planner + writer calls.
+## 10) Prompting Contract
+- Resume and cover letter prompts are versioned files in `apps/api/app/prompts/templates/`.
+- The active prompts are Markdown-first because the current renderer compiles Markdown outputs into PDFs.
+- Tone rules intentionally avoid generic AI-cliche phrasing and emphasize grounded, role-specific language.
 
-## 11) Scaling Roadmap (Architecture Evolution)
-- Phase 2: stronger verifier heuristics, diff UI, richer audits, artifact download hardening.
-- Phase 3: pgvector + semantic retrieval + cache + optional worker queue.
-- Phase 4: hardened TeX compilation environment and ATS parseability checks.
-- Phase 5: authentication and Drive adapter productionization.
+## 11) Operational Notes
+- Default config resolves paths from the repo root so the app behaves consistently whether launched from the root or `apps/api`.
+- The automation inbox can be empty; `/ui/jobs` treats that as a valid state and shows an instructional empty-state.
+- Deleting an application tracker row is now supported for closed or removed postings.
 
-## 12) Decision Log (Current)
-- Keep FastAPI BackgroundTasks in Phase 1; defer queue to Phase 3 to reduce early complexity.
-- Use local artifact storage first for deterministic local/dev behavior and easy debugging.
-- Keep LLM provider pluggable from day 1 to avoid vendor lock-in.
-- Keep no-invention checks rule-based first; add model-assisted verification as optional later, never replacing hard rules.
+## 12) Near-Term Roadmap
+- Add stronger deduplication and enrichment for application tracker entries.
+- Add a status like `closed` or `removed` if preserving stale posting history becomes preferable to deletion.
+- Improve retrieval quality if keyword matching becomes a bottleneck.
+- Evaluate whether the Markdown renderer should evolve toward richer typography or a controlled LaTeX backend again.

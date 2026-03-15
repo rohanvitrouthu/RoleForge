@@ -4,6 +4,7 @@ import uuid
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -60,3 +61,14 @@ def update_application(application_id: uuid.UUID, payload: ApplicationUpdateRequ
     db.commit()
     db.refresh(item)
     return item
+
+
+@router.delete("/{application_id}", status_code=204)
+def delete_application(application_id: uuid.UUID, db: Session = Depends(get_db)) -> Response:
+    item = db.get(Application, application_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="application not found")
+
+    db.delete(item)
+    db.commit()
+    return Response(status_code=204)

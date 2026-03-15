@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +17,6 @@ from app.models.models import Run, RunArtifact, RunEvent, RunEvidence, RunPlan, 
 from app.services.audit.events import EventNormalizer
 from app.schemas.runs import RunCreateRequest, RunCreateResponse, RunDetailResponse
 from app.services.pipeline.runner import PipelineRunner
-from app.services.queue import enqueue_run_task
 from app.services.storage.path_resolver import resolve_local_artifact_path
 
 router = APIRouter()
@@ -113,36 +112,7 @@ def create_run(payload: RunCreateRequest, background_tasks: BackgroundTasks, req
     db.commit()
 
     payload_data = payload.model_dump(mode="json")
-    execution_backend = settings.run_execution_backend.lower().strip()
-    if execution_backend == "rq":
-        try:
-            job_id = enqueue_run_task(run.id, payload_data)
-            enqueued = event_normalizer.next_payload(
-                str(run.id),
-                "run.enqueued",
-                {"backend": "rq", "job_id": job_id, "request_id": getattr(request.state, "request_id", None)},
-                category="run",
-                node="run",
-                status="enqueued",
-            )
-            db.add(RunEvent(run_id=run.id, event_type="run.enqueued", payload=enqueued))
-            db.commit()
-        except Exception as exc:  # noqa: BLE001
-            if not settings.rq_enqueue_fail_open:
-                raise HTTPException(status_code=503, detail="failed to enqueue run") from exc
-            fallback = event_normalizer.next_payload(
-                str(run.id),
-                "run.enqueue_fallback",
-                {"backend": "background", "reason": "rq_enqueue_failed", "request_id": getattr(request.state, "request_id", None)},
-                category="run",
-                node="run",
-                status="fallback",
-            )
-            db.add(RunEvent(run_id=run.id, event_type="run.enqueue_fallback", payload=fallback))
-            db.commit()
-            background_tasks.add_task(_execute_run_task, str(run.id), payload_data)
-    else:
-        background_tasks.add_task(_execute_run_task, str(run.id), payload_data)
+    background_tasks.add_task(_execute_run_task, str(run.id), payload_data)
     return RunCreateResponse(run_id=run.id, status=run.status, cached=False)
 
 

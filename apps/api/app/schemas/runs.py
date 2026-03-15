@@ -8,14 +8,10 @@ from app.schemas.common import ORMBase
 
 
 class LLMConfig(BaseModel):
-    planner_backend: str | None = None
-    planner_model: str | None = None
-    writer_backend: str | None = None
-    writer_model: str | None = None
-    planner_temperature: float | None = None
-    writer_temperature: float | None = None
-    planner_max_tokens: int | None = None
-    writer_max_tokens: int | None = None
+    backend: str | None = None
+    model: str | None = None
+    max_output_tokens: int | None = None
+    reasoning_effort: str | None = None
 
 
 class RunCreateRequest(BaseModel):

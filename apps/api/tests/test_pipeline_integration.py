@@ -73,10 +73,8 @@ def test_pipeline_end_to_end_with_mock_models(tmp_path):
                 "company": run.company,
                 "jd_text": run.jd_text,
                 "llm_config": {
-                    "planner_backend": "mock",
-                    "planner_model": "planner-small",
-                    "writer_backend": "mock",
-                    "writer_model": "writer-large",
+                    "backend": "mock",
+                    "model": "gpt-5.4",
                 },
             }
         )

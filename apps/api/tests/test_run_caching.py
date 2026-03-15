@@ -19,10 +19,8 @@ def _payload(jd_text: str) -> dict:
         "company": "ExampleCo",
         "jd_text": jd_text,
         "llm_config": {
-            "planner_backend": "mock",
-            "planner_model": "planner-small",
-            "writer_backend": "mock",
-            "writer_model": "writer-large",
+            "backend": "mock",
+            "model": "gpt-5.4",
         },
     }
 

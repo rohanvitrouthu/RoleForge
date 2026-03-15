@@ -31,9 +31,15 @@ from app.prompts.versions import (
 )
 from app.services.audit.events import EventNormalizer
 from app.services.compiler.markdown_pdf import MarkdownPdfRenderer
+from app.services.compiler.pdf_packet import merge_pdf_packet
 from app.services.diffing.report import build_diff_report
-from app.services.llm.contracts import normalize_diff_plan_payload, normalize_requirements_payload
-from app.services.llm.provider import get_provider
+from app.services.llm.contracts import (
+    PlannerDiffPlanPayload,
+    PlannerRequirementsPayload,
+    normalize_diff_plan_payload,
+    normalize_requirements_payload,
+)
+from app.services.llm.provider import get_provider, resolve_llm_config
 from app.services.pipeline.state import PipelineState
 from app.services.retrieval.keyword import retrieve_evidence_chunks
 from app.services.retrieval.semantic import retrieve_semantic_evidence_chunks
@@ -102,29 +108,8 @@ class PipelineRunner:
     def _base_resume_doc_name(self, base_resume: str) -> str:
         return "base_resume_a" if base_resume == "A" else "base_resume_b"
 
-    def _planner_call_config(self, state: PipelineState) -> dict[str, Any]:
-        llm_config = state.get("llm_config", {})
-        return {
-            "backend": llm_config.get("planner_backend") or get_settings().default_planner_backend,
-            "model": llm_config.get("planner_model") or get_settings().default_planner_model,
-            "temperature": llm_config.get("planner_temperature") or get_settings().planner_temperature,
-            "max_tokens": llm_config.get("planner_max_tokens") or get_settings().planner_max_tokens,
-        }
-
-    def _writer_call_config(self, state: PipelineState) -> dict[str, Any]:
-        llm_config = state.get("llm_config", {})
-        return {
-            "backend": llm_config.get("writer_backend") or get_settings().default_writer_backend,
-            "model": llm_config.get("writer_model") or get_settings().default_writer_model,
-            "temperature": llm_config.get("writer_temperature") or get_settings().writer_temperature,
-            "max_tokens": llm_config.get("writer_max_tokens") or get_settings().writer_max_tokens,
-        }
-
     def _effective_llm_config(self, state: PipelineState) -> dict[str, Any]:
-        return {
-            "planner": self._planner_call_config(state),
-            "writer": self._writer_call_config(state),
-        }
+        return resolve_llm_config(state.get("llm_config")).as_dict()
 
     def extract_requirements_node(self, state: PipelineState) -> PipelineState:
         run_id = uuid.UUID(state["run_id"])
@@ -133,8 +118,13 @@ class PipelineRunner:
             {"role": "system", "content": load_prompt(PLANNER_REQUIREMENTS_PROMPT_VERSION)},
             {"role": "user", "content": state["jd_text"]},
         ]
+
         def _call_and_validate_requirements():
-            raw_payload, meta = provider.call_planner(prompt)
+            raw_payload, meta = provider.call_json(
+                prompt,
+                schema_name="requirements_payload",
+                schema=PlannerRequirementsPayload.model_json_schema(),
+            )
             return normalize_requirements_payload(raw_payload), meta
 
         payload, meta = self._retry(_call_and_validate_requirements)
@@ -162,7 +152,7 @@ class PipelineRunner:
                 "backend": meta.backend,
                 "cost_estimate_usd": meta.cost_estimate_usd,
                 "prompt_version": PLANNER_REQUIREMENTS_PROMPT_VERSION,
-                "config": self._planner_call_config(state),
+                "config": self._effective_llm_config(state),
             },
             node="extract_requirements",
             status="completed",
@@ -252,8 +242,13 @@ class PipelineRunner:
             {"role": "system", "content": load_prompt(PLANNER_DIFF_PLAN_PROMPT_VERSION)},
             {"role": "user", "content": json.dumps({"requirements": state.get("requirements", []), "evidence_map": state.get("evidence_map", {})})},
         ]
+
         def _call_and_validate_diff_plan():
-            raw_payload, meta = provider.call_planner(prompt)
+            raw_payload, meta = provider.call_json(
+                prompt,
+                schema_name="diff_plan_payload",
+                schema=PlannerDiffPlanPayload.model_json_schema(),
+            )
             return normalize_diff_plan_payload(raw_payload), meta
 
         payload, meta = self._retry(_call_and_validate_diff_plan)
@@ -277,7 +272,7 @@ class PipelineRunner:
                 "backend": meta.backend,
                 "cost_estimate_usd": meta.cost_estimate_usd,
                 "prompt_version": PLANNER_DIFF_PLAN_PROMPT_VERSION,
-                "config": self._planner_call_config(state),
+                "config": self._effective_llm_config(state),
             },
             node="build_diff_plan",
             status="completed",
@@ -325,7 +320,7 @@ class PipelineRunner:
             },
         ]
 
-        resume_markdown, meta = self._retry(lambda: provider.call_writer(writer_prompt))
+        resume_markdown, meta = self._retry(lambda: provider.call_text(writer_prompt))
         state["resume_markdown"] = resume_markdown
         if state["mode"] == "resume_cover_letter":
             cover_letter_prompt = [
@@ -344,7 +339,7 @@ class PipelineRunner:
                     ),
                 },
             ]
-            cover_letter_markdown, _ = self._retry(lambda: provider.call_writer(cover_letter_prompt))
+            cover_letter_markdown, _ = self._retry(lambda: provider.call_text(cover_letter_prompt))
             state["cover_letter_markdown"] = cover_letter_markdown
 
         self._emit(
@@ -358,7 +353,7 @@ class PipelineRunner:
                 "cost_estimate_usd": meta.cost_estimate_usd,
                 "resume_prompt_version": WRITER_RESUME_PROMPT_VERSION,
                 "cover_letter_prompt_version": WRITER_COVER_LETTER_PROMPT_VERSION if state.get("cover_letter_markdown") else None,
-                "config": self._writer_call_config(state),
+                "config": self._effective_llm_config(state),
             },
             node="generate_markdown",
             status="completed",
@@ -446,6 +441,7 @@ class PipelineRunner:
 
         if pdf_path and pdf_path.exists():
             state.setdefault("artifacts", {})["resume_pdf"] = str(pdf_path)
+            packet_pdf_path = pdf_path
             if state.get("cover_letter_markdown"):
                 cover_md_uri = self.storage.write_text(f"{run_dir}/outputs/cover_letter.md", state["cover_letter_markdown"])
                 cover_rendered = self._retry(lambda: self.pdf_renderer.render(Path(cover_md_uri)))
@@ -453,10 +449,22 @@ class PipelineRunner:
                 if cover_rendered.pdf_path.exists():
                     state.setdefault("artifacts", {})["cover_letter_pdf"] = str(cover_rendered.pdf_path)
                     state["artifacts"]["compile_logs"] = f"{logs}\n\n{cover_rendered.logs}"
+                    packet_pdf_path = self._retry(
+                        lambda: merge_pdf_packet(
+                            Path(resume_md_uri).parent / "application_packet.pdf",
+                            cover_rendered.pdf_path,
+                            pdf_path,
+                        )
+                    )
+            state.setdefault("artifacts", {})["application_packet_pdf"] = str(packet_pdf_path)
             self._emit(
                 run_id,
                 "compile_pdf.completed",
-                {"pdf_path": str(pdf_path), "backend": get_settings().pdf_render_backend.lower().strip()},
+                {
+                    "pdf_path": str(pdf_path),
+                    "application_packet_pdf": str(packet_pdf_path),
+                    "backend": get_settings().pdf_render_backend.lower().strip(),
+                },
                 node="compile_pdf",
                 status="completed",
             )
@@ -586,6 +594,9 @@ class PipelineRunner:
         cover_pdf_uri = state.get("artifacts", {}).get("cover_letter_pdf")
         if cover_pdf_uri:
             self.db.add(RunArtifact(run_id=run_id, artifact_type="cover_letter_pdf", storage_uri=cover_pdf_uri, content_text=None))
+        packet_pdf_uri = state.get("artifacts", {}).get("application_packet_pdf")
+        if packet_pdf_uri:
+            self.db.add(RunArtifact(run_id=run_id, artifact_type="application_packet_pdf", storage_uri=packet_pdf_uri, content_text=None))
 
         compile_logs = state.get("artifacts", {}).get("compile_logs")
         if compile_logs:

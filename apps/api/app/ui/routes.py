@@ -27,6 +27,7 @@ from app.models.models import (
 )
 from app.schemas.runs import LLMConfig, RunCreateRequest
 from app.services.ingest.pdf_ingest import ingest_source_pdf
+from app.services.jobs.inbox import JobInbox, JobInboxEntry, load_job_inbox
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "templates"))
@@ -43,6 +44,89 @@ def _extract_effective_llm_config(artifacts: list[RunArtifact]) -> dict | None:
     return None
 
 
+def _load_jobs(inbox_date: str | None = None) -> JobInbox:
+    settings = get_settings()
+    return load_job_inbox(settings.automation_output_root, requested_date=inbox_date)
+
+
+def _jobs_context(inbox: JobInbox, **extra):
+    context = {
+        "jobs": inbox.jobs,
+        "selected_date": inbox.selected_date,
+        "available_dates": inbox.available_dates,
+        "jobs_source_path": str(inbox.source_path) if inbox.source_path else None,
+        "message": "",
+        "error": "",
+        "submitted_runs": [],
+    }
+    context.update(extra)
+    return context
+
+
+def _find_existing_application(db: Session, job: JobInboxEntry) -> Application | None:
+    candidates = (
+        db.query(Application)
+        .filter(Application.company == job.company, Application.role == job.role)
+        .order_by(Application.updated_at.desc(), Application.created_at.desc())
+        .all()
+    )
+    if not candidates:
+        return None
+
+    if job.url:
+        for item in candidates:
+            links = item.links or {}
+            if links.get("job_url") == job.url:
+                return item
+    return candidates[0]
+
+
+def _upsert_application_from_job(
+    db: Session,
+    *,
+    job: JobInboxEntry,
+    run_id: uuid.UUID,
+    base_resume: BaseResume,
+    wants_cover_letter: bool,
+    inbox_date: str | None,
+) -> Application:
+    item = _find_existing_application(db, job)
+    notes = [job.fit_note] if job.fit_note else []
+    notes.append(f"Review inbox submission; cover letter={'yes' if wants_cover_letter else 'no'}")
+    links = {
+        "job_url": job.url,
+        "source": job.source,
+        "inbox_date": inbox_date,
+        "posted_date": job.posted_date,
+        "location": job.location,
+    }
+    links = {key: value for key, value in links.items() if value}
+
+    if item is None:
+        item = Application(
+            date_applied=date.today(),
+            company=job.company,
+            role=job.role,
+            status=ApplicationStatus.draft,
+            base_resume_used=base_resume,
+            run_id=run_id,
+            notes="\n".join(notes),
+            links=links or None,
+        )
+        db.add(item)
+    else:
+        item.date_applied = date.today()
+        item.status = ApplicationStatus.draft
+        item.base_resume_used = base_resume
+        item.run_id = run_id
+        item.notes = "\n".join(notes)
+        item.links = links or item.links
+
+    db.commit()
+    db.refresh(item)
+    return item
+
+
 @router.get("/")
 def home(request: Request):
     return templates.TemplateResponse(
@@ -52,60 +136,97 @@ def home(request: Request):
     )
 
 
-@router.get("/ui/tailor")
-def tailor_page(request: Request):
-    settings = get_settings()
+@router.get("/ui/jobs")
+def jobs_page(request: Request, inbox_date: str = ""):
+    inbox = _load_jobs(inbox_date or None)
     return templates.TemplateResponse(
         request=request,
-        name="tailor.html",
-        context={
-            "default_jd": "Need senior data engineer with Python, SQL, cloud, orchestration, stakeholder collaboration.",
-            "default_role": "Senior Data Engineer",
-            "default_company": "ExampleCo",
-            "default_planner_backend": settings.default_planner_backend,
-            "default_planner_model": settings.default_planner_model,
-            "default_writer_backend": settings.default_writer_backend,
-            "default_writer_model": settings.default_writer_model,
-        },
+        name="jobs.html",
+        context=_jobs_context(inbox),
     )
 
 
-@router.post("/ui/tailor")
-def tailor_submit(
+@router.post("/ui/jobs/submit")
+async def jobs_submit(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    mode: str = Form(...),
-    base_resume: str = Form(...),
-    target_role: str = Form(...),
-    company: str = Form(...),
-    jd_text: str = Form(...),
-    planner_backend: str = Form(""),
-    planner_model: str = Form(""),
-    writer_backend: str = Form(""),
-    writer_model: str = Form(""),
 ):
-    settings = get_settings()
-    payload = RunCreateRequest(
-        mode=RunMode(mode),
-        base_resume=BaseResume(base_resume),
-        target_role=target_role,
-        company=company,
-        jd_text=jd_text,
-        llm_config=LLMConfig(
-            planner_backend=planner_backend or settings.default_planner_backend,
-            planner_model=planner_model or settings.default_planner_model,
-            writer_backend=writer_backend or settings.default_writer_backend,
-            writer_model=writer_model or settings.default_writer_model,
-            planner_temperature=settings.planner_temperature,
-            writer_temperature=settings.writer_temperature,
-            planner_max_tokens=settings.planner_max_tokens,
-            writer_max_tokens=settings.writer_max_tokens,
-        ),
+    form = await request.form()
+    inbox_date = str(form.get("inbox_date") or "").strip() or None
+    inbox = _load_jobs(inbox_date)
+    selected_job_ids = {str(value) for value in form.getlist("selected_job_ids")}
+    if not selected_job_ids:
+        return templates.TemplateResponse(
+            request=request,
+            name="jobs.html",
+            context=_jobs_context(inbox, error="Select at least one job to generate tailored documents."),
+            status_code=400,
+        )
+
+    jobs_by_id = {job.id: job for job in inbox.jobs}
+    submitted_runs = []
+    skipped_jobs = []
+
+    for job_id in selected_job_ids:
+        job = jobs_by_id.get(job_id)
+        if not job:
+            continue
+        if not job.ready_for_generation:
+            skipped_jobs.append(f"{job.company} - {job.role}: missing job description text")
+            continue
+
+        base_resume = str(form.get(f"base_resume_{job_id}") or "A").strip().upper()
+        wants_cover_letter = bool(form.get(f"cover_letter_{job_id}"))
+        payload = RunCreateRequest(
+            mode=RunMode.resume_cover_letter if wants_cover_letter else RunMode.resume_only,
+            base_resume=BaseResume(base_resume),
+            target_role=job.role,
+            company=job.company,
+            jd_text=job.jd_text or "",
+            llm_config=LLMConfig(),
+        )
+        created = api_create_run(payload=payload, background_tasks=background_tasks, request=request, db=db)
+        application = _upsert_application_from_job(
+            db,
+            job=job,
+            run_id=created.run_id,
+            base_resume=BaseResume(base_resume),
+            wants_cover_letter=wants_cover_letter,
+            inbox_date=inbox.selected_date,
+        )
+        submitted_runs.append(
+            {
+                "run_id": created.run_id,
+                "application_id": application.id,
+                "company": job.company,
+                "role": job.role,
+                "cached": created.cached,
+                "cover_letter": wants_cover_letter,
+                "base_resume": base_resume,
+            }
+        )
+
+    message = ""
+    error = ""
+    if submitted_runs:
+        message = f"Queued {len(submitted_runs)} tailoring run(s) from the job inbox."
+    if skipped_jobs and not submitted_runs:
+        error = "None of the selected jobs were ready for generation."
+    elif skipped_jobs:
+        error = "Some jobs were skipped: " + "; ".join(skipped_jobs)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="jobs.html",
+        context=_jobs_context(inbox, message=message, error=error, submitted_runs=submitted_runs),
+        status_code=200 if submitted_runs else 400,
     )
-    created = api_create_run(payload=payload, background_tasks=background_tasks, request=request, db=db)
-    suffix = "?cached=1" if created.cached else ""
-    return RedirectResponse(url=f"/ui/runs/{created.run_id}{suffix}", status_code=303)
+
+
+@router.get("/ui/tailor")
+def tailor_page():
+    return RedirectResponse(url="/ui/jobs", status_code=307)
 
 
 @router.get("/ui/runs/{run_id}")
@@ -227,6 +348,16 @@ def applications_update_status(application_id: uuid.UUID, status: str = Form(...
     return RedirectResponse(url="/ui/applications?message=Status+updated", status_code=303)
 
 
+@router.post("/ui/applications/{application_id}/delete")
+def applications_delete(application_id: uuid.UUID, db: Session = Depends(get_db)):
+    item = db.get(Application, application_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="application not found")
+    db.delete(item)
+    db.commit()
+    return RedirectResponse(url="/ui/applications?message=Application+deleted", status_code=303)
+
+
 @router.get("/ui/settings")
 def settings_page(request: Request):
     settings = get_settings()
@@ -237,16 +368,14 @@ def settings_page(request: Request):
             "settings_json": json.dumps(
                 {
                     "retrieval_backend": settings.retrieval_backend,
-                    "run_execution_backend": settings.run_execution_backend,
                     "pdf_render_backend": settings.pdf_render_backend,
-                    "default_planner_backend": settings.default_planner_backend,
-                    "default_planner_model": settings.default_planner_model,
-                    "default_writer_backend": settings.default_writer_backend,
-                    "default_writer_model": settings.default_writer_model,
-                    "planner_temperature": settings.planner_temperature,
-                    "writer_temperature": settings.writer_temperature,
-                    "planner_max_tokens": settings.planner_max_tokens,
-                    "writer_max_tokens": settings.writer_max_tokens,
+                    "database_url": settings.database_url,
+                    "artifacts_root": settings.artifacts_root,
+                    "automation_output_root": settings.automation_output_root,
+                    "default_llm_backend": settings.default_llm_backend,
+                    "default_llm_model": settings.default_llm_model,
+                    "llm_max_output_tokens": settings.llm_max_output_tokens,
+                    "llm_reasoning_effort": settings.llm_reasoning_effort,
                     "semantic_min_similarity": settings.semantic_min_similarity,
                     "ats_min_keyword_coverage": settings.ats_min_keyword_coverage,
                 },

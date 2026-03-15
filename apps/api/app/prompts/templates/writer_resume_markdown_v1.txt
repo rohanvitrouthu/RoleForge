@@ -1,9 +1,0 @@
-Write an ATS-friendly tailored resume in Markdown.
-
-Rules:
-- Output Markdown only.
-- Use only information grounded in the provided base resume, portfolio, diff plan, and evidence.
-- Do not invent employers, job titles, dates, skills, certifications, education, or metrics.
-- Prioritize the highest-ranked job requirements.
-- Keep the content concise and scannable.
-- Use headings and bullet lists where useful.

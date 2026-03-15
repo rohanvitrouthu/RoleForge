@@ -25,7 +25,7 @@ def test_verifier_passes_grounded_content_with_warnings_allowed() -> None:
         base_resume_text=base,
         portfolio_text=portfolio,
         draft_text=markdown,
-        diff_plan={
+        customization_plan={
             "skills_reorder": ["Python", "SQL", "Airflow"],
             "experience_edits": [{"target": "latest_role", "instruction": "tighten bullet"}],
         },
@@ -56,7 +56,7 @@ def test_verifier_fails_unsupported_skill() -> None:
         base_resume_text=base,
         portfolio_text=portfolio,
         draft_text=markdown,
-        diff_plan={"skills_reorder": ["Kubernetes"], "experience_edits": []},
+        customization_plan={"skills_reorder": ["Kubernetes"], "experience_edits": []},
         evidence_map={"req-1": {"snippets": ["Python SQL"], "snippet_details": [{"text": "Python SQL", "score": 2, "document_name": "base_resume_a", "page_num": 1}], "strength": "weak"}},
         target_role="Senior Engineer",
         company="Acme Corp",
@@ -74,7 +74,7 @@ def test_verifier_fails_unsupported_entity_title() -> None:
         base_resume_text=base,
         portfolio_text=portfolio,
         draft_text=markdown,
-        diff_plan={"skills_reorder": ["Python"], "experience_edits": []},
+        customization_plan={"skills_reorder": ["Python"], "experience_edits": []},
         evidence_map={"req-1": {"snippets": ["Python"], "snippet_details": [{"text": "Python", "score": 2, "document_name": "base_resume_a", "page_num": 1}], "strength": "weak"}},
         target_role="Senior Engineer",
         company="Acme Corp",
@@ -92,7 +92,7 @@ def test_verifier_fails_invented_date() -> None:
         base_resume_text=base,
         portfolio_text=portfolio,
         draft_text=markdown,
-        diff_plan={"skills_reorder": ["Python"], "experience_edits": []},
+        customization_plan={"skills_reorder": ["Python"], "experience_edits": []},
         evidence_map={"req-1": {"snippets": ["migration"], "snippet_details": [{"text": "migration", "score": 2, "document_name": "base_resume_a", "page_num": 1}], "strength": "weak"}},
         target_role="Senior Engineer",
         company="Acme Corp",
@@ -110,7 +110,7 @@ def test_verifier_fails_changed_bullet_without_evidence_link() -> None:
         base_resume_text=base,
         portfolio_text=portfolio,
         draft_text=markdown,
-        diff_plan={"skills_reorder": ["Python"], "experience_edits": [{"target": "latest_role"}]},
+        customization_plan={"skills_reorder": ["Python"], "experience_edits": [{"target": "latest_role"}]},
         evidence_map={"req-1": {"snippets": ["Python SQL"], "snippet_details": [{"text": "Python SQL", "score": 2, "document_name": "base_resume_a", "page_num": 1}], "strength": "weak"}},
         target_role="Senior Engineer",
         company="Acme Corp",
@@ -131,7 +131,7 @@ def test_verifier_warning_only_case_still_passes() -> None:
         base_resume_text=base,
         portfolio_text=portfolio,
         draft_text=markdown,
-        diff_plan={"skills_reorder": ["Python", "SQL"], "experience_edits": []},
+        customization_plan={"skills_reorder": ["Python", "SQL"], "experience_edits": []},
         evidence_map={
             "req-1": {
                 "snippets": ["Python SQL Airflow dashboard insights ETL workflow"],

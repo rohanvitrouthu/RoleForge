@@ -40,7 +40,6 @@ def test_semantic_retrieval_prefers_closest_chunk() -> None:
                     text=c1,
                     metadata_={},
                     embedding=embed_text(c1),
-                    embedding_vec=embed_text(c1),
                 ),
                 DocumentChunk(
                     document_id=doc.id,
@@ -49,7 +48,6 @@ def test_semantic_retrieval_prefers_closest_chunk() -> None:
                     text=c2,
                     metadata_={},
                     embedding=embed_text(c2),
-                    embedding_vec=embed_text(c2),
                 ),
             ]
         )

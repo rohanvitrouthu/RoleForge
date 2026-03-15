@@ -24,19 +24,19 @@ from app.models.models import (
 from app.core.config import get_settings
 from app.prompts.registry import load_prompt
 from app.prompts.versions import (
-    PLANNER_DIFF_PLAN_PROMPT_VERSION,
-    PLANNER_REQUIREMENTS_PROMPT_VERSION,
-    WRITER_COVER_LETTER_PROMPT_VERSION,
-    WRITER_RESUME_PROMPT_VERSION,
+    COVER_LETTER_MARKDOWN_PROMPT_VERSION,
+    CUSTOMIZATION_PLAN_PROMPT_VERSION,
+    REQUIREMENTS_EXTRACTION_PROMPT_VERSION,
+    RESUME_MARKDOWN_PROMPT_VERSION,
 )
 from app.services.audit.events import EventNormalizer
 from app.services.compiler.markdown_pdf import MarkdownPdfRenderer
 from app.services.compiler.pdf_packet import merge_pdf_packet
 from app.services.diffing.report import build_diff_report
 from app.services.llm.contracts import (
-    PlannerDiffPlanPayload,
-    PlannerRequirementsPayload,
-    normalize_diff_plan_payload,
+    CustomizationPlanPayload,
+    RequirementsPayload,
+    normalize_customization_plan_payload,
     normalize_requirements_payload,
 )
 from app.services.llm.provider import get_provider, resolve_llm_config
@@ -115,7 +115,7 @@ class PipelineRunner:
         run_id = uuid.UUID(state["run_id"])
         provider = get_provider(state.get("llm_config"))
         prompt = [
-            {"role": "system", "content": load_prompt(PLANNER_REQUIREMENTS_PROMPT_VERSION)},
+            {"role": "system", "content": load_prompt(REQUIREMENTS_EXTRACTION_PROMPT_VERSION)},
             {"role": "user", "content": state["jd_text"]},
         ]
 
@@ -123,7 +123,7 @@ class PipelineRunner:
             raw_payload, meta = provider.call_json(
                 prompt,
                 schema_name="requirements_payload",
-                schema=PlannerRequirementsPayload.model_json_schema(),
+                schema=RequirementsPayload.model_json_schema(),
             )
             return normalize_requirements_payload(raw_payload), meta
 
@@ -151,7 +151,7 @@ class PipelineRunner:
                 "model": meta.model,
                 "backend": meta.backend,
                 "cost_estimate_usd": meta.cost_estimate_usd,
-                "prompt_version": PLANNER_REQUIREMENTS_PROMPT_VERSION,
+                "prompt_version": REQUIREMENTS_EXTRACTION_PROMPT_VERSION,
                 "config": self._effective_llm_config(state),
             },
             node="extract_requirements",
@@ -235,23 +235,23 @@ class PipelineRunner:
         state["evidence_map"] = evidence_map
         return state
 
-    def build_diff_plan_node(self, state: PipelineState) -> PipelineState:
+    def build_customization_plan_node(self, state: PipelineState) -> PipelineState:
         run_id = uuid.UUID(state["run_id"])
         provider = get_provider(state.get("llm_config"))
         prompt = [
-            {"role": "system", "content": load_prompt(PLANNER_DIFF_PLAN_PROMPT_VERSION)},
+            {"role": "system", "content": load_prompt(CUSTOMIZATION_PLAN_PROMPT_VERSION)},
             {"role": "user", "content": json.dumps({"requirements": state.get("requirements", []), "evidence_map": state.get("evidence_map", {})})},
         ]
 
-        def _call_and_validate_diff_plan():
+        def _call_and_validate_customization_plan():
             raw_payload, meta = provider.call_json(
                 prompt,
-                schema_name="diff_plan_payload",
-                schema=PlannerDiffPlanPayload.model_json_schema(),
+                schema_name="customization_plan_payload",
+                schema=CustomizationPlanPayload.model_json_schema(),
             )
-            return normalize_diff_plan_payload(raw_payload), meta
+            return normalize_customization_plan_payload(raw_payload), meta
 
-        payload, meta = self._retry(_call_and_validate_diff_plan)
+        payload, meta = self._retry(_call_and_validate_customization_plan)
 
         plan = {
             "focus_requirements": payload.get("focus_requirements", []),
@@ -265,19 +265,19 @@ class PipelineRunner:
 
         self._emit(
             run_id,
-            "build_diff_plan.completed",
+            "build_customization_plan.completed",
             {
                 "focus_count": len(plan["focus_requirements"]),
                 "model": meta.model,
                 "backend": meta.backend,
                 "cost_estimate_usd": meta.cost_estimate_usd,
-                "prompt_version": PLANNER_DIFF_PLAN_PROMPT_VERSION,
+                "prompt_version": CUSTOMIZATION_PLAN_PROMPT_VERSION,
                 "config": self._effective_llm_config(state),
             },
-            node="build_diff_plan",
+            node="build_customization_plan",
             status="completed",
         )
-        state["diff_plan"] = plan
+        state["customization_plan"] = plan
         return state
 
     def _get_source_text(self, doc_name: str) -> str:
@@ -298,10 +298,10 @@ class PipelineRunner:
         base_resume_text = self._get_source_text(base_doc_name)
         portfolio_text = self._get_source_text("portfolio_projects")
 
-        writer_prompt = [
+        resume_prompt = [
             {
                 "role": "system",
-                "content": load_prompt(WRITER_RESUME_PROMPT_VERSION),
+                "content": load_prompt(RESUME_MARKDOWN_PROMPT_VERSION),
             },
             {
                 "role": "user",
@@ -311,7 +311,7 @@ class PipelineRunner:
                         "base_resume": state["base_resume"],
                         "target_role": state["target_role"],
                         "company": state["company"],
-                        "diff_plan": state.get("diff_plan", {}),
+                        "customization_plan": state.get("customization_plan", {}),
                         "evidence_map": state.get("evidence_map", {}),
                         "base_resume_excerpt": base_resume_text[:3000],
                         "portfolio_excerpt": portfolio_text[:3000],
@@ -320,18 +320,18 @@ class PipelineRunner:
             },
         ]
 
-        resume_markdown, meta = self._retry(lambda: provider.call_text(writer_prompt))
+        resume_markdown, meta = self._retry(lambda: provider.call_text(resume_prompt))
         state["resume_markdown"] = resume_markdown
         if state["mode"] == "resume_cover_letter":
             cover_letter_prompt = [
-                {"role": "system", "content": load_prompt(WRITER_COVER_LETTER_PROMPT_VERSION)},
+                {"role": "system", "content": load_prompt(COVER_LETTER_MARKDOWN_PROMPT_VERSION)},
                 {
                     "role": "user",
                     "content": json.dumps(
                         {
                             "target_role": state["target_role"],
                             "company": state["company"],
-                            "diff_plan": state.get("diff_plan", {}),
+                            "customization_plan": state.get("customization_plan", {}),
                             "evidence_map": state.get("evidence_map", {}),
                             "base_resume_excerpt": base_resume_text[:3000],
                             "portfolio_excerpt": portfolio_text[:3000],
@@ -351,8 +351,8 @@ class PipelineRunner:
                 "prompt_tokens": meta.prompt_tokens,
                 "completion_tokens": meta.completion_tokens,
                 "cost_estimate_usd": meta.cost_estimate_usd,
-                "resume_prompt_version": WRITER_RESUME_PROMPT_VERSION,
-                "cover_letter_prompt_version": WRITER_COVER_LETTER_PROMPT_VERSION if state.get("cover_letter_markdown") else None,
+                "resume_prompt_version": RESUME_MARKDOWN_PROMPT_VERSION,
+                "cover_letter_prompt_version": COVER_LETTER_MARKDOWN_PROMPT_VERSION if state.get("cover_letter_markdown") else None,
                 "config": self._effective_llm_config(state),
             },
             node="generate_markdown",
@@ -370,7 +370,7 @@ class PipelineRunner:
             base_resume_text=base_resume_text,
             portfolio_text=portfolio_text,
             draft_text=state.get("resume_markdown", ""),
-            diff_plan=state.get("diff_plan", {}),
+            customization_plan=state.get("customization_plan", {}),
             evidence_map=state.get("evidence_map", {}),
             target_role=state["target_role"],
             company=state["company"],
@@ -627,7 +627,7 @@ class PipelineRunner:
         graph.add_node("extract_requirements", self.extract_requirements_node)
         graph.add_node("retrieve_evidence", self.retrieve_evidence_node)
         graph.add_node("map_evidence", self.map_evidence_node)
-        graph.add_node("build_diff_plan", self.build_diff_plan_node)
+        graph.add_node("build_customization_plan", self.build_customization_plan_node)
         graph.add_node("generate_markdown", self.generate_markdown_node)
         graph.add_node("verify_grounding", self.verify_grounding_node)
         graph.add_node("validate_markdown", self.validate_markdown_node)
@@ -639,8 +639,8 @@ class PipelineRunner:
         graph.add_edge(START, "extract_requirements")
         graph.add_edge("extract_requirements", "retrieve_evidence")
         graph.add_edge("retrieve_evidence", "map_evidence")
-        graph.add_edge("map_evidence", "build_diff_plan")
-        graph.add_edge("build_diff_plan", "generate_markdown")
+        graph.add_edge("map_evidence", "build_customization_plan")
+        graph.add_edge("build_customization_plan", "generate_markdown")
         graph.add_edge("generate_markdown", "verify_grounding")
         graph.add_edge("verify_grounding", "validate_markdown")
         graph.add_edge("validate_markdown", "compile_pdf")

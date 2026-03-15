@@ -1,4 +1,4 @@
-PLANNER_REQUIREMENTS_PROMPT_VERSION = "planner_requirements_v1"
-PLANNER_DIFF_PLAN_PROMPT_VERSION = "planner_diff_plan_v1"
-WRITER_RESUME_PROMPT_VERSION = "writer_resume_markdown_v2"
-WRITER_COVER_LETTER_PROMPT_VERSION = "writer_cover_letter_markdown_v2"
+REQUIREMENTS_EXTRACTION_PROMPT_VERSION = "requirements_extraction_v1"
+CUSTOMIZATION_PLAN_PROMPT_VERSION = "customization_plan_v1"
+RESUME_MARKDOWN_PROMPT_VERSION = "resume_markdown_v3"
+COVER_LETTER_MARKDOWN_PROMPT_VERSION = "cover_letter_markdown_v3"

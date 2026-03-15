@@ -15,7 +15,7 @@ The system is now optimized for a single-user, automation-assisted application p
 - Human review stays explicit: automation can discover and rank jobs, but the user chooses which jobs to pursue.
 - Simple infrastructure wins: SQLite, filesystem storage, one app service, one LLM path.
 - Deterministic traceability: runs, events, artifacts, and application records remain inspectable after generation.
-- Low-friction local operation: the project should run on one machine without Redis, Postgres, or multi-provider orchestration.
+- Low-friction local operation: the project should run on one machine without external queue or database services.
 
 ## 3) Current Stack
 
@@ -79,7 +79,7 @@ flowchart LR
 1. The pipeline extracts requirements from the JD.
 2. It retrieves supporting evidence from the source resume and portfolio PDFs.
 3. It builds a grounded diff plan.
-4. It drafts the tailored resume and optional cover letter using the active writer prompts.
+4. It drafts the tailored resume and optional cover letter using the active document prompts.
 5. It validates structure, verifies grounding, renders PDFs, and merges a final packet PDF.
 
 ### Tracking
@@ -94,7 +94,7 @@ flowchart TD
   R0 --> R1["extract_requirements_node"]
   R1 --> R2["retrieve_evidence_node"]
   R2 --> R3["map_evidence_node"]
-  R3 --> R4["build_diff_plan_node"]
+  R3 --> R4["build_customization_plan_node"]
   R4 --> R5["generate_markdown_node"]
   R5 --> V["verify_grounding_node"]
   V --> M["validate_markdown_node"]

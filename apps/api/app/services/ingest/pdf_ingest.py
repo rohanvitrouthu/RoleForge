@@ -53,7 +53,6 @@ def ingest_source_pdf(db: Session, name: str, version: str, path: str) -> Source
                     text=chunk,
                     metadata_={"source": name, "version": version},
                     embedding=embedding,
-                    embedding_vec=embedding,
                 )
             )
 

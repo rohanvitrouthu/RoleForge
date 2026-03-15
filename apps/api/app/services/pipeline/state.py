@@ -15,7 +15,7 @@ class PipelineState(TypedDict, total=False):
     requirements: list[dict]
     retrieved: dict
     evidence_map: dict
-    diff_plan: dict
+    customization_plan: dict
     resume_markdown: str
     cover_letter_markdown: str | None
     verifier_report: dict

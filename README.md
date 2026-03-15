@@ -125,9 +125,6 @@ uvicorn app.main:app --reload --port 8000
 - Retrieval backends are feature-flagged via `RETRIEVAL_BACKEND`:
   - `keyword` (default, Python)
   - `semantic` (Python embeddings)
-- TeX compile backends are feature-flagged via `TEX_COMPILE_BACKEND`:
-  - `local` (default)
-  - `docker` (containerized compile with CPU/memory/pids/network limits)
 - ATS roundtrip checks run after successful PDF compile; failing checks move run status to `needs_review`.
 - Verifier gate enforces no-invention constraints and blocks PDF compile on failure.
 - The tailoring pipeline uses one LLM config for structured planning and final document drafting.
@@ -136,7 +133,5 @@ uvicorn app.main:app --reload --port 8000
 - The application tracker is stored in SQLite, not a spreadsheet.
 
 ## Architecture References
-- Decision log for tool/architecture rationale: `docs/ARCHITECTURE_DECISIONS.md`
-- Service-by-service architecture map: `docs/SERVICE_ARCHITECTURE_MAP.md`
-- Debug/challenge log: `CHALLENGES.md`
 - Architecture source of truth for the current simplified workflow: `ARCHITECTURE.md`
+- Change and decision record for the refactor: `docs/2026-03-15-project-changes.md`

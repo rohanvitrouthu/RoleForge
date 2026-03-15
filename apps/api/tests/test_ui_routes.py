@@ -43,7 +43,6 @@ def test_ui_pages_render() -> None:
         with TestClient(app) as client:
             assert client.get("/").status_code == 200
             assert client.get("/ui/jobs").status_code == 200
-            assert client.get("/ui/tailor", follow_redirects=False).status_code == 307
             assert client.get("/ui/sources").status_code == 200
             assert client.get("/ui/applications").status_code == 200
             assert client.get("/ui/settings").status_code == 200

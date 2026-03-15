@@ -56,7 +56,7 @@ class MockLLMClient(LLMClient):
                     {"rank": 2, "requirement": "Highlight relevant project outcomes", "proof_criteria": "Project appears in portfolio source"},
                 ]
             payload = {"requirements": requirements}
-        elif schema_name == "diff_plan_payload":
+        elif schema_name == "customization_plan_payload":
             payload = {
                 "focus_requirements": ["Match core technical skills from JD", "Highlight relevant project outcomes"],
                 "summary_changes": {"objective": "Prioritize JD-aligned wording without unsupported claims"},

@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from app.services.llm.contracts import normalize_diff_plan_payload, normalize_requirements_payload
+from app.services.llm.contracts import normalize_customization_plan_payload, normalize_requirements_payload
 
 
 def test_normalize_requirements_payload_dedupes_and_reranks() -> None:
@@ -23,7 +23,7 @@ def test_normalize_requirements_payload_dedupes_and_reranks() -> None:
     ]
 
 
-def test_normalize_diff_plan_payload_rejects_invalid_experience_edit() -> None:
+def test_normalize_customization_plan_payload_rejects_invalid_experience_edit() -> None:
     payload = {
         "focus_requirements": ["Python SQL"],
         "summary_changes": {"objective": "Prioritize data stack"},
@@ -31,4 +31,4 @@ def test_normalize_diff_plan_payload_rejects_invalid_experience_edit() -> None:
     }
 
     with pytest.raises(ValidationError):
-        normalize_diff_plan_payload(payload)
+        normalize_customization_plan_payload(payload)

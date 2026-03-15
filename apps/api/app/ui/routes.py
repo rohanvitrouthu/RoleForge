@@ -222,13 +222,6 @@ async def jobs_submit(
         context=_jobs_context(inbox, message=message, error=error, submitted_runs=submitted_runs),
         status_code=200 if submitted_runs else 400,
     )
-
-
-@router.get("/ui/tailor")
-def tailor_page():
-    return RedirectResponse(url="/ui/jobs", status_code=307)
-
-
 @router.get("/ui/runs/{run_id}")
 def run_detail_page(run_id: uuid.UUID, request: Request, db: Session = Depends(get_db), cached: int = 0):
     run = db.get(Run, run_id)

@@ -97,7 +97,7 @@ def verify_grounding(
     base_resume_text: str,
     portfolio_text: str,
     draft_text: str,
-    diff_plan: dict,
+    customization_plan: dict,
     evidence_map: dict,
     target_role: str,
     company: str,
@@ -120,7 +120,7 @@ def verify_grounding(
 
     # Skill consistency check using source vocabulary.
     known_skills = _token_set(source_text)
-    for skill in diff_plan.get("skills_reorder", []):
+    for skill in customization_plan.get("skills_reorder", []):
         if _normalize_text(skill) not in known_skills:
             violations.append(
                 VerifierViolation(

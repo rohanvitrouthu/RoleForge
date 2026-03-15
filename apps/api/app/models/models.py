@@ -6,23 +6,8 @@ from datetime import date, datetime
 
 from sqlalchemy import JSON, Date, DateTime, Enum, ForeignKey, Integer, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.types import TypeDecorator
 
 from app.db.base import Base
-
-
-class EmbeddingVector(TypeDecorator):
-    """Use pgvector on Postgres and JSON elsewhere for test/dev compatibility."""
-
-    impl = JSON
-    cache_ok = True
-
-    def load_dialect_impl(self, dialect):
-        if dialect.name == "postgresql":
-            from pgvector.sqlalchemy import Vector
-
-            return dialect.type_descriptor(Vector(256))
-        return dialect.type_descriptor(JSON())
 
 
 class RunStatus(str, enum.Enum):
@@ -76,7 +61,6 @@ class DocumentChunk(Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
     metadata_: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
     embedding: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
-    embedding_vec: Mapped[list[float] | None] = mapped_column(EmbeddingVector(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     document: Mapped[SourceDocument] = relationship(back_populates="chunks")

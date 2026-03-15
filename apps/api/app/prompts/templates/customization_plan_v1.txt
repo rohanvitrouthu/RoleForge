@@ -1,4 +1,4 @@
-Create a grounded diff-only resume tailoring plan from the supplied requirements and evidence.
+Create a grounded resume customization plan from the supplied requirements and evidence.
 
 Return strict JSON with this shape:
 {

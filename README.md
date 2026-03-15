@@ -19,7 +19,26 @@ By default, RoleForge uses:
 
 Set `ANTHROPIC_API_KEY` in `.env`, and make sure Ollama is reachable at `OLLAMA_BASE_URL` if you want to use the default multi-agent setup.
 
-### 2) Start stack
+### 2) Start the desktop stack
+
+Cross-platform launcher:
+
+```bash
+python scripts/launch_roleforge.py
+```
+
+Convenience wrappers:
+- macOS Finder / Terminal: `scripts/run-roleforge.command`
+- Linux shell: `scripts/run-roleforge.sh`
+- Windows Command Prompt / PowerShell: `scripts\\run-roleforge.bat`
+
+The launcher will:
+- create `.env` from `.env.example` if needed
+- start Docker Compose
+- wait for `http://localhost:8000/health`
+- open the RoleForge UI in your browser
+
+### 3) Manual Docker Compose start
 
 ```bash
 docker compose up --build
@@ -32,13 +51,20 @@ Services:
 - Postgres: `localhost:5432`
 - Redis: `localhost:6379`
 
-### 3) Use the UI
+### 4) Use the UI
 
 Open `http://localhost:8000/` and use:
 - `/ui/sources` to ingest source PDFs by path (inside docker: `/data/sources/<file>.pdf`)
 - `/ui/tailor` to submit runs
 - `/ui/runs/<run_id>` to watch live run events and download artifacts
 - `/ui/applications` to manage the application tracker
+
+## Desktop Packaging Notes
+
+- Docker Desktop is the easiest cross-OS runtime for RoleForge today.
+- The Compose stack now reads desktop-friendly settings from `.env`, including port overrides and LLM credentials.
+- Docker containers use `DOCKER_OLLAMA_BASE_URL`, which defaults to `http://host.docker.internal:11434` so the planner can reach Ollama running on the host machine.
+- If you only want a local smoke test without external LLMs, set `DEFAULT_PLANNER_BACKEND=mock` and `DEFAULT_WRITER_BACKEND=mock` in `.env`.
 
 ## Development
 

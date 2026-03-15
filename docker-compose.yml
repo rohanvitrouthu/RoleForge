@@ -2,15 +2,15 @@ services:
   db:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: roleforge
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-roleforge}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d roleforge"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-roleforge}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -18,38 +18,50 @@ services:
   redis:
     image: redis:7
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
 
   api:
     build:
       context: ./apps/api
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/roleforge
-      ARTIFACTS_ROOT: /data/artifacts
-      INGEST_TOKEN: dev-ingest-token
-      LOG_LEVEL: INFO
-      API_CORS_ORIGINS: http://localhost:3000
-      DEFAULT_PLANNER_BACKEND: mock
-      DEFAULT_WRITER_BACKEND: mock
-      DEFAULT_PLANNER_MODEL: planner-small
-      DEFAULT_WRITER_MODEL: writer-large
-      RETRIEVAL_BACKEND: keyword
-      EMBEDDING_DIM: 256
-      SEMANTIC_MIN_SIMILARITY: 0.05
-      RUN_EXECUTION_BACKEND: background
-      REDIS_URL: redis://redis:6379/0
-      RQ_QUEUE_NAME: runs
-      RQ_JOB_TIMEOUT_SEC: 1800
-      RQ_ENQUEUE_FAIL_OPEN: "true"
-      TEX_COMPILE_BACKEND: local
-      TEX_COMPILE_TIMEOUT_SEC: 60
-      TEX_COMPILE_DOCKER_IMAGE: ghcr.io/xu-cheng/texlive-full:latest
-      TEX_COMPILE_DOCKER_CPUS: "1.0"
-      TEX_COMPILE_DOCKER_MEMORY: 1024m
-      TEX_COMPILE_DOCKER_PIDS_LIMIT: 256
-      ATS_MIN_OUTPUT_CHARS: 200
-      ATS_MIN_WORD_COUNT: 40
-      ATS_MIN_KEYWORD_COVERAGE: "0.35"
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql+psycopg://postgres:postgres@db:5432/roleforge}
+      ARTIFACTS_ROOT: ${DOCKER_ARTIFACTS_ROOT:-/data/artifacts}
+      INGEST_TOKEN: ${INGEST_TOKEN:-dev-ingest-token}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000}
+      DEFAULT_PLANNER_BACKEND: ${DEFAULT_PLANNER_BACKEND:-ollama}
+      DEFAULT_WRITER_BACKEND: ${DEFAULT_WRITER_BACKEND:-anthropic}
+      DEFAULT_PLANNER_MODEL: ${DEFAULT_PLANNER_MODEL:-qwen2.5:7b-instruct}
+      DEFAULT_WRITER_MODEL: ${DEFAULT_WRITER_MODEL:-claude-3-5-sonnet-latest}
+      PLANNER_TEMPERATURE: ${PLANNER_TEMPERATURE:-0.1}
+      WRITER_TEMPERATURE: ${WRITER_TEMPERATURE:-0.2}
+      PLANNER_MAX_TOKENS: ${PLANNER_MAX_TOKENS:-1200}
+      WRITER_MAX_TOKENS: ${WRITER_MAX_TOKENS:-3200}
+      PLANNER_TIMEOUT_SEC: ${PLANNER_TIMEOUT_SEC:-90}
+      WRITER_TIMEOUT_SEC: ${WRITER_TIMEOUT_SEC:-120}
+      OLLAMA_BASE_URL: ${DOCKER_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RETRIEVAL_BACKEND: ${RETRIEVAL_BACKEND:-keyword}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-256}
+      SEMANTIC_MIN_SIMILARITY: ${SEMANTIC_MIN_SIMILARITY:-0.05}
+      RUN_EXECUTION_BACKEND: ${RUN_EXECUTION_BACKEND:-background}
+      REDIS_URL: ${DOCKER_REDIS_URL:-redis://redis:6379/0}
+      RQ_QUEUE_NAME: ${RQ_QUEUE_NAME:-runs}
+      RQ_JOB_TIMEOUT_SEC: ${RQ_JOB_TIMEOUT_SEC:-1800}
+      RQ_ENQUEUE_FAIL_OPEN: ${RQ_ENQUEUE_FAIL_OPEN:-true}
+      TEX_COMPILE_BACKEND: ${TEX_COMPILE_BACKEND:-local}
+      TEX_COMPILE_TIMEOUT_SEC: ${TEX_COMPILE_TIMEOUT_SEC:-60}
+      TEX_COMPILE_DOCKER_IMAGE: ${TEX_COMPILE_DOCKER_IMAGE:-ghcr.io/xu-cheng/texlive-full:latest}
+      TEX_COMPILE_DOCKER_CPUS: ${TEX_COMPILE_DOCKER_CPUS:-1.0}
+      TEX_COMPILE_DOCKER_MEMORY: ${TEX_COMPILE_DOCKER_MEMORY:-1024m}
+      TEX_COMPILE_DOCKER_PIDS_LIMIT: ${TEX_COMPILE_DOCKER_PIDS_LIMIT:-256}
+      ATS_MIN_OUTPUT_CHARS: ${ATS_MIN_OUTPUT_CHARS:-200}
+      ATS_MIN_WORD_COUNT: ${ATS_MIN_WORD_COUNT:-40}
+      ATS_MIN_KEYWORD_COVERAGE: ${ATS_MIN_KEYWORD_COVERAGE:-0.35}
+      PDF_RENDER_BACKEND: ${PDF_RENDER_BACKEND:-builtin}
     volumes:
       - ./artifacts:/data/artifacts
       - ./data:/data/sources
@@ -59,38 +71,50 @@ services:
       redis:
         condition: service_started
     ports:
-      - "8000:8000"
+      - "${ROLEFORGE_HTTP_PORT:-8000}:8000"
 
   worker:
     build:
       context: ./apps/api
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/roleforge
-      ARTIFACTS_ROOT: /data/artifacts
-      INGEST_TOKEN: dev-ingest-token
-      LOG_LEVEL: INFO
-      API_CORS_ORIGINS: http://localhost:3000
-      DEFAULT_PLANNER_BACKEND: mock
-      DEFAULT_WRITER_BACKEND: mock
-      DEFAULT_PLANNER_MODEL: planner-small
-      DEFAULT_WRITER_MODEL: writer-large
-      RETRIEVAL_BACKEND: keyword
-      EMBEDDING_DIM: 256
-      SEMANTIC_MIN_SIMILARITY: 0.05
-      RUN_EXECUTION_BACKEND: rq
-      REDIS_URL: redis://redis:6379/0
-      RQ_QUEUE_NAME: runs
-      RQ_JOB_TIMEOUT_SEC: 1800
-      RQ_ENQUEUE_FAIL_OPEN: "true"
-      TEX_COMPILE_BACKEND: local
-      TEX_COMPILE_TIMEOUT_SEC: 60
-      TEX_COMPILE_DOCKER_IMAGE: ghcr.io/xu-cheng/texlive-full:latest
-      TEX_COMPILE_DOCKER_CPUS: "1.0"
-      TEX_COMPILE_DOCKER_MEMORY: 1024m
-      TEX_COMPILE_DOCKER_PIDS_LIMIT: 256
-      ATS_MIN_OUTPUT_CHARS: 200
-      ATS_MIN_WORD_COUNT: 40
-      ATS_MIN_KEYWORD_COVERAGE: "0.35"
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql+psycopg://postgres:postgres@db:5432/roleforge}
+      ARTIFACTS_ROOT: ${DOCKER_ARTIFACTS_ROOT:-/data/artifacts}
+      INGEST_TOKEN: ${INGEST_TOKEN:-dev-ingest-token}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000}
+      DEFAULT_PLANNER_BACKEND: ${DEFAULT_PLANNER_BACKEND:-ollama}
+      DEFAULT_WRITER_BACKEND: ${DEFAULT_WRITER_BACKEND:-anthropic}
+      DEFAULT_PLANNER_MODEL: ${DEFAULT_PLANNER_MODEL:-qwen2.5:7b-instruct}
+      DEFAULT_WRITER_MODEL: ${DEFAULT_WRITER_MODEL:-claude-3-5-sonnet-latest}
+      PLANNER_TEMPERATURE: ${PLANNER_TEMPERATURE:-0.1}
+      WRITER_TEMPERATURE: ${WRITER_TEMPERATURE:-0.2}
+      PLANNER_MAX_TOKENS: ${PLANNER_MAX_TOKENS:-1200}
+      WRITER_MAX_TOKENS: ${WRITER_MAX_TOKENS:-3200}
+      PLANNER_TIMEOUT_SEC: ${PLANNER_TIMEOUT_SEC:-90}
+      WRITER_TIMEOUT_SEC: ${WRITER_TIMEOUT_SEC:-120}
+      OLLAMA_BASE_URL: ${DOCKER_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RETRIEVAL_BACKEND: ${RETRIEVAL_BACKEND:-keyword}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-256}
+      SEMANTIC_MIN_SIMILARITY: ${SEMANTIC_MIN_SIMILARITY:-0.05}
+      RUN_EXECUTION_BACKEND: ${WORKER_RUN_EXECUTION_BACKEND:-rq}
+      REDIS_URL: ${DOCKER_REDIS_URL:-redis://redis:6379/0}
+      RQ_QUEUE_NAME: ${RQ_QUEUE_NAME:-runs}
+      RQ_JOB_TIMEOUT_SEC: ${RQ_JOB_TIMEOUT_SEC:-1800}
+      RQ_ENQUEUE_FAIL_OPEN: ${RQ_ENQUEUE_FAIL_OPEN:-true}
+      TEX_COMPILE_BACKEND: ${TEX_COMPILE_BACKEND:-local}
+      TEX_COMPILE_TIMEOUT_SEC: ${TEX_COMPILE_TIMEOUT_SEC:-60}
+      TEX_COMPILE_DOCKER_IMAGE: ${TEX_COMPILE_DOCKER_IMAGE:-ghcr.io/xu-cheng/texlive-full:latest}
+      TEX_COMPILE_DOCKER_CPUS: ${TEX_COMPILE_DOCKER_CPUS:-1.0}
+      TEX_COMPILE_DOCKER_MEMORY: ${TEX_COMPILE_DOCKER_MEMORY:-1024m}
+      TEX_COMPILE_DOCKER_PIDS_LIMIT: ${TEX_COMPILE_DOCKER_PIDS_LIMIT:-256}
+      ATS_MIN_OUTPUT_CHARS: ${ATS_MIN_OUTPUT_CHARS:-200}
+      ATS_MIN_WORD_COUNT: ${ATS_MIN_WORD_COUNT:-40}
+      ATS_MIN_KEYWORD_COVERAGE: ${ATS_MIN_KEYWORD_COVERAGE:-0.35}
+      PDF_RENDER_BACKEND: ${PDF_RENDER_BACKEND:-builtin}
     command: ["python", "-m", "app.workers.rq_worker"]
     volumes:
       - ./artifacts:/data/artifacts

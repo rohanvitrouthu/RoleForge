@@ -7,7 +7,19 @@ Production-oriented monorepo with:
 
 ## Quick Start
 
-### 1) Start stack
+### 1) Configure environment
+
+```bash
+cp .env.example .env
+```
+
+By default, RoleForge uses:
+- Ollama for the planner (`qwen2.5:7b-instruct`)
+- Anthropic for the writer (`claude-3-5-sonnet-latest`)
+
+Set `ANTHROPIC_API_KEY` in `.env`, and make sure Ollama is reachable at `OLLAMA_BASE_URL` if you want to use the default multi-agent setup.
+
+### 2) Start stack
 
 ```bash
 docker compose up --build
@@ -20,7 +32,7 @@ Services:
 - Postgres: `localhost:5432`
 - Redis: `localhost:6379`
 
-### 2) Use the UI
+### 3) Use the UI
 
 Open `http://localhost:8000/` and use:
 - `/ui/sources` to ingest source PDFs by path (inside docker: `/data/sources/<file>.pdf`)
@@ -33,10 +45,11 @@ Open `http://localhost:8000/` and use:
 ### API
 
 ```bash
-cd apps/api
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env
+cd apps/api
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
@@ -54,7 +67,7 @@ uvicorn app.main:app --reload --port 8000
   - `docker` (containerized compile with CPU/memory/pids/network limits)
 - ATS roundtrip checks run after successful PDF compile; failing checks move run status to `needs_review`.
 - Verifier gate enforces no-invention constraints and blocks PDF compile on failure.
-- LLM layer is provider-abstracted and defaults to deterministic mock behavior for local runs.
+- LLM layer is provider-abstracted with explicit planner/writer backends and model selection.
 - Phase 2+ interfaces are stubbed with TODO markers.
 
 ## Architecture References

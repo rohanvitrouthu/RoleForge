@@ -11,7 +11,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str = Field(default="postgresql+psycopg://postgres:postgres@localhost:5432/autojobapply")
+    database_url: str = Field(default="postgresql+psycopg://postgres:postgres@localhost:5432/roleforge")
     artifacts_root: str = Field(default="./artifacts")
     ingest_token: str = Field(default="dev-ingest-token")
     log_level: str = Field(default="INFO")

@@ -4,13 +4,13 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: autojobapply
+      POSTGRES_DB: roleforge
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d autojobapply"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d roleforge"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -24,7 +24,7 @@ services:
     build:
       context: ./apps/api
     environment:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/autojobapply
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/roleforge
       ARTIFACTS_ROOT: /data/artifacts
       INGEST_TOKEN: dev-ingest-token
       LOG_LEVEL: INFO
@@ -65,7 +65,7 @@ services:
     build:
       context: ./apps/api
     environment:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/autojobapply
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/roleforge
       ARTIFACTS_ROOT: /data/artifacts
       INGEST_TOKEN: dev-ingest-token
       LOG_LEVEL: INFO

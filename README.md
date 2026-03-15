@@ -1,4 +1,4 @@
-# Auto Job Apply
+# RoleForge
 
 Production-oriented monorepo with:
 - `apps/api`: FastAPI API + FastAPI server-rendered UI + LangGraph pipeline

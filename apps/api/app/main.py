@@ -10,7 +10,7 @@ from app.utils.logging import configure_logging
 
 settings = get_settings()
 configure_logging(settings.log_level)
-app = FastAPI(title="Auto Job Apply API", version="0.1.0")
+app = FastAPI(title="RoleForge API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
